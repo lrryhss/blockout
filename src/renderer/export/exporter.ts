@@ -221,6 +221,34 @@ export async function renderStillPngForTest(t: number, width = 320, height = 180
   return canvasPng(canvas)
 }
 
+
+/**
+ * WEB PORT (Mojo for Larry, 2026-12-09): a clean still for an agent, with the pass and labels chosen.
+ * pass 'clean' = the shaded guide, 'depth' = the depth pass (near = bright) over the shot's depth range.
+ */
+export async function renderStillPng(t: number, width: number, height: number, pass: 'clean' | 'depth', showLabels: boolean, hideGround = false, noShadows = false): Promise<ArrayBuffer> {
+  const manager = getSceneManager()
+  if (!manager) throw new Error('no scene manager')
+  // hideGround: leave out the built-in flat ground plane, for worlds that bring their own terrain mesh (2026-12-10)
+  const ground = (manager as unknown as { scene: { getObjectByName(n: string): { visible: boolean } | undefined } }).scene.getObjectByName('__ground')
+  if (ground && hideGround) ground.visible = false
+  const { renderer: rr } = getExportRenderer()
+  const hadShadows = rr.shadowMap.enabled
+  if (noShadows) { rr.shadowMap.enabled = false; rr.shadowMap.needsUpdate = true }
+  try {
+  const { canvas, renderer } = getExportRenderer()
+  canvas.width = width
+  canvas.height = height
+  const shot = useStore.getState().shot?.() as { duration?: number } | undefined
+  const depthRange = pass === 'depth' ? manager.computeShotDepthRange(shot?.duration ?? 5) : undefined
+  manager.renderFrameAt(renderer, t, width, height, pass, { showLabels, depthRange })
+  return canvasPng(canvas)
+  } finally {
+    if (ground) ground.visible = true
+    if (noShadows) { rr.shadowMap.enabled = hadShadows; rr.shadowMap.needsUpdate = true }
+  }
+}
+
 /** Raw-pixel variant for the determinism diagnostic. */
 export function renderRawForTest(t: number, width = 320, height = 180, doubleRender = false): number[] {
   const manager = getSceneManager()

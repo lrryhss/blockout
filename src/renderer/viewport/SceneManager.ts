@@ -385,7 +385,7 @@ export class SceneManager {
     }
     for (const entity of wanted.values()) {
       const existing = this.visuals.get(entity.id)
-      if (!existing || existing.entity.assetId !== entity.assetId || existing.entity.params !== entity.params) {
+      if (!existing || existing.entity.assetId !== entity.assetId || existing.entity.params !== entity.params || existing.entity.sourceFile !== entity.sourceFile) {
         if (existing) this.removeEntityVisual(existing)
         this.addEntityVisual(entity)
       } else {

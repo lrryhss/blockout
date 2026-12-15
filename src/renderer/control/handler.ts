@@ -11,7 +11,7 @@ import { useStore } from '../store'
 import { ASSET_CATALOG, assetSpec } from '@engine/assets'
 import { createActorMark, createCameraMark } from '@engine/schema'
 import { newId } from '@engine/ids'
-import { renderStillPngForTest } from '../export/exporter'
+import { renderStillPngForTest, renderStillPng } from '../export/exporter'
 import { getSceneManager } from '../export/scene-access'
 import type { AspectId, GaitId } from '@engine/types'
 import type { ChoreoKind, FormationId, RoutineSpec } from '@engine/choreography'
@@ -510,6 +510,47 @@ async function execute(action: string, params: Params): Promise<unknown> {
       }))
     }
 
+    case 'select_shot': {
+      // Web-port addition: make a shot current by name or id, so the agent can render through an existing camera.
+      requireDoc()
+      const want = str(params, 'name') ?? str(params, 'shotId') ?? ''
+      const doc = useStore.getState().doc!
+      for (const scene of doc.scenes) {
+        const shot = scene.shots.find((sh) => sh.id === want || sh.name === want)
+        if (shot) {
+          if (useStore.getState().sceneId !== scene.id) s.selectScene(scene.id)
+          s.selectShot(shot.id)
+          return { sceneId: scene.id, shotId: shot.id, name: shot.name }
+        }
+      }
+      throw new Error(`No shot "${want}".`)
+    }
+
+    case 'import_model': {
+      // Web-port addition: the Library's "Import 3D Model…" (GLB/glTF) for remote callers.
+      requireDoc()
+      const sourcePath = str(params, 'sourcePath') ?? str(params, 'path') ?? ''
+      if (!sourcePath) throw new Error('sourcePath is required — an absolute path to a .glb/.gltf file.')
+      const folder = useStore.getState().projectFolder
+      if (!folder) throw new Error('Save the project before importing models.')
+      const result = await window.blockout.importAsset(folder, sourcePath)
+      const entityId = s.addEntity(`custom.${result.name}`, { x: flt(params, 'x') ?? 0, y: 0, z: flt(params, 'z') ?? 0 })
+      const rotationDeg = flt(params, 'rotationDeg')
+      const scale = flt(params, 'scale')
+      const label = str(params, 'label')
+      s.mutate('agent: import model', (doc) => {
+        for (const scene of doc.scenes) {
+          const e = scene.entities.find((en) => en.id === entityId)
+          if (!e) continue
+          e.sourceFile = result.relativePath
+          if (rotationDeg !== undefined) e.transform.rotationY = toRad(rotationDeg)
+          if (scale !== undefined) e.transform.scale = scale
+          if (label) e.label = { text: label, color: e.label?.color ?? '#3b82f6' }
+        }
+      })
+      return { entityId, name: result.name, sourceFile: result.relativePath }
+    }
+
     case 'import_scan': {
       requireDoc()
       const sourcePath = str(params, 'sourcePath') ?? str(params, 'path') ?? ''
@@ -600,6 +641,23 @@ async function execute(action: string, params: Params): Promise<unknown> {
       const bytes = new Uint8Array(png)
       for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!)
       return { imageBase64: btoa(binary) }
+    }
+
+    case 'render_still': {
+      // WEB PORT (Mojo for Larry, 2026-12-09): clean or depth still through the shot camera, labels optional.
+      requireDoc()
+      const pass = str(params, 'pass') === 'depth' ? 'depth' : 'clean'
+      const w = Math.min(3840, Math.max(64, flt(params, 'width') ?? 1344))
+      const hgt = Math.min(2160, Math.max(64, flt(params, 'height') ?? 768))
+      const labels = params && (params as Record<string, unknown>)['labels'] === true
+      const tt = flt(params, 't') ?? useStore.getState().time
+      const hideGround = params && (params as Record<string, unknown>)['hideGround'] === true
+      const noShadows = params && (params as Record<string, unknown>)['noShadows'] === true
+      const png = await renderStillPng(tt, w, hgt, pass, labels, hideGround, noShadows)
+      let binary = ''
+      const bytes = new Uint8Array(png)
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!)
+      return { imageBase64: btoa(binary), pass, width: w, height: hgt }
     }
 
     case 'set_reference': {

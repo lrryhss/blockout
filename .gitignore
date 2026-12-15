@@ -15,3 +15,4 @@ vendor/ffmpeg/macos-*/
 
 # iCloud sync duplicates ("file 2.ts") must never be committed
 * [0-9].*
+out-web/
