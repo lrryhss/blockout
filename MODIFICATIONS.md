@@ -35,3 +35,13 @@ patch syntax and are documented by path under `third_party/ffmpeg/`.
 A stable or commercial distribution remains gated on upstream/trademark
 permission, platform code signing/notarization, a final FFmpeg/H.264
 distribution review, and the ordinary complete third-party compliance review.
+
+## Web port (Mojo for Larry Hess, 2026-12-09, branch `web-port`)
+- `web/`: runs Blockout in a web browser. `electron-main-shim.ts` stands in for Electron so `src/main/*` runs unchanged under Node; `server.ts` carries the IPC bridge over HTTP + Server-Sent Events (paths restricted to configured roots); `electron-renderer-shim.ts` lets `src/preload/index.ts` build `window.blockout` in the browser and draws an in-page file picker in place of native dialogs; `vite.web.config.ts` builds the renderer to `out-web/renderer`.
+- `src/renderer/export/exporter.ts`: added `renderStillPng()` (clean or depth still, labels optional).
+- `src/renderer/control/handler.ts`: added the `render_still` control action (pass, width, height, labels, t).
+- `src/renderer/control/handler.ts`: added the `import_model` control action (sourcePath, x, z, rotationDeg, scale, label): the Library's Import 3D Model for remote callers.
+- `src/renderer/viewport/SceneManager.ts`: rebuild an entity's visual when its `sourceFile` changes, so an imported GLB replaces its placeholder box (the file is attached just after the entity is added).
+- `render_still` takes `hideGround: true` to leave out the built-in flat ground plane, for worlds that import their own terrain mesh.
+- `src/renderer/control/handler.ts`: added the `select_shot` control action (name or shotId).
+- `render_still` takes `noShadows: true` (outline guides: shadow edges otherwise trace as objects).
